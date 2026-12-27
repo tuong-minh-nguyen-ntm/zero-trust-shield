@@ -1,0 +1,53 @@
+name: Build Zero-Trust Shield (.dmg & .exe)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "shield-v*"
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies & build Zero-Trust-Shield.exe
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip pyinstaller fastapi uvicorn python-multipart pypdf python-docx openpyxl python-pptx
+          pyinstaller --onefile --noconsole --name "Zero-Trust-Shield" `
+            --add-data "daemon;daemon" `
+            --add-data "rules;rules" `
+            --collect-submodules uvicorn `
+            --collect-submodules fastapi `
+            --hidden-import multipart `
+            windows_entry.py
+      - name: Upload Windows .exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zero-Trust-Shield-Windows-x64
+          path: dist/Zero-Trust-Shield.exe
+
+  build-macos-dmg:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build SwiftUI Menu Bar app & DMG
+        run: |
+          cd macos_app
+          swift build -c release
+          cd ..
+          mkdir -p dist/dmg_stage/"Zero-Trust Shield.app"/Contents/MacOS dist/dmg_stage/"Zero-Trust Shield.app"/Contents/Resources/daemon dist/dmg_stage/"Zero-Trust Shield.app"/Contents/Resources/rules
+          cp macos_app/.build/release/ZeroTrustShield dist/dmg_stage/"Zero-Trust Shield.app"/Contents/MacOS/ZeroTrustShield
+          cp -R daemon/. dist/dmg_stage/"Zero-Trust Shield.app"/Contents/Resources/daemon/
+          cp -R rules/. dist/dmg_stage/"Zero-Trust Shield.app"/Contents/Resources/rules/
+          ln -s /Applications dist/dmg_stage/Applications
+          hdiutil create -volname "Zero-Trust Shield" -srcfolder dist/dmg_stage -ov -format UDZO dist/Zero-Trust-Shield-arm64.dmg
+      - name: Upload macOS .dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zero-Trust-Shield-macOS-arm64
+          path: dist/Zero-Trust-Shield-arm64.dmg
